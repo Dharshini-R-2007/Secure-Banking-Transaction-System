@@ -23,6 +23,14 @@ spring:
         format_sql: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2000ms}
+      timeout: ${REDIS_TIMEOUT:2000ms}
+
 app:
   jwt:
     # 256-bit (32-byte) base64 encoded secret key for HS256 algorithm
