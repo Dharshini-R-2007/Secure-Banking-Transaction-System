@@ -7,11 +7,11 @@ server:
 spring:
   application:
     name: bank-simulator
-  
+
   datasource:
-    url: jdbc:postgresql://localhost:5432/bank_simulator_db
-    username: postgres
-    password: SJS123,dec
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/bank_simulator_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -34,10 +34,10 @@ spring:
 app:
   jwt:
     # 256-bit (32-byte) base64 encoded secret key for HS256 algorithm
-    secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+    secret: ${JWT_SECRET}
     expiration-ms: 86400000 # 24 hours in milliseconds
 
   admin:
     initial:
-      username: admin
-      password: Admin@123
+      username: ${ADMIN_INITIAL_USERNAME:admin}
+      password: ${ADMIN_INITIAL_PASSWORD}
