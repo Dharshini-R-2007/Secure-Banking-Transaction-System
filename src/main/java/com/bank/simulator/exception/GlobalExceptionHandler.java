@@ -127,17 +127,6 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
-    @ExceptionHandler(RateLimitExceededException.class)
-    public ResponseEntity<ErrorResponse> handleRateLimitExceeded(RateLimitExceededException ex) {
-        ErrorResponse error = ErrorResponse.builder()
-                .timestamp(LocalDateTime.now())
-                .status(HttpStatus.TOO_MANY_REQUESTS.value())
-                .error("TOO_MANY_REQUESTS")
-                .message(ex.getMessage())
-                .build();
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(error);
-    }
-
     @ExceptionHandler(TransientTransactionException.class)
     public ResponseEntity<ErrorResponse> handleTransientTransaction(TransientTransactionException ex) {
         ErrorResponse error = ErrorResponse.builder()

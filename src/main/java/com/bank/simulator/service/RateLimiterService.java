@@ -3,13 +3,21 @@ package com.bank.simulator.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
+/**
+ * Redis-backed fixed-window rate limiter using an atomic Lua script.
+ *
+ * <p>Because counters reset on fixed 60-second windows, clients can send up to roughly 2x the
+ * configured limit across a window boundary (accepted trade-off for simplicity and atomicity).
+ */
 @Service
 public class RateLimiterService {
 
@@ -26,7 +34,7 @@ public class RateLimiterService {
     private static final String RATE_LIMIT_LUA = """
             local count = redis.call('INCR', KEYS[1])
 
-            if count == 1 then
+            if count == 1 or redis.call('TTL', KEYS[1]) == -1 then
                 redis.call('EXPIRE', KEYS[1], ARGV[1])
             end
 
@@ -88,10 +96,21 @@ public class RateLimiterService {
     }
 
     private void deleteKeysByPrefix(String keyPrefix) {
-        try {
-            Set<String> keys = redisTemplate.keys(keyPrefix + "*");
-            if (keys != null && !keys.isEmpty()) {
-                redisTemplate.delete(keys);
+        ScanOptions options = ScanOptions.scanOptions()
+                .match(keyPrefix + "*")
+                .count(100)
+                .build();
+        try (Cursor<String> cursor = redisTemplate.scan(options)) {
+            List<String> batch = new ArrayList<>();
+            while (cursor.hasNext()) {
+                batch.add(cursor.next());
+                if (batch.size() >= 100) {
+                    redisTemplate.delete(batch);
+                    batch.clear();
+                }
+            }
+            if (!batch.isEmpty()) {
+                redisTemplate.delete(batch);
             }
         } catch (DataAccessException ex) {
             log.warn("Unable to clear Redis rate-limit keys for prefix '{}' during reset", keyPrefix, ex);

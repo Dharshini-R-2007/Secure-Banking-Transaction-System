@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -22,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Transactional
 class SecurityHardeningTests {
@@ -88,17 +90,23 @@ class SecurityHardeningTests {
         LoginRequest req = new LoginRequest("admin", "Admin@123");
         String ip = "192.168.1." + (int)(Math.random() * 200 + 1);
 
-        // Send 10 login requests (allowed)
+        // Send 10 login requests (allowed) from a dedicated remote address (ignoring untrusted X-Forwarded-For)
         for (int i = 0; i < 10; i++) {
             mockMvc.perform(post("/auth/login")
-                    .header("X-Forwarded-For", ip)
+                    .with(request -> {
+                        request.setRemoteAddr(ip);
+                        return request;
+                    })
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(req)));
         }
 
         // 11th request -> HTTP 429
         mockMvc.perform(post("/auth/login")
-                        .header("X-Forwarded-For", ip)
+                        .with(request -> {
+                            request.setRemoteAddr(ip);
+                            return request;
+                        })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isTooManyRequests())

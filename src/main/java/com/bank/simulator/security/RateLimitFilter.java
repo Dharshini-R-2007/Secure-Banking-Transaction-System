@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
 
-    public RateLimitFilter(RateLimiterService rateLimiterService, AuditLogService auditLogService, ObjectMapper objectMapper) {
+    public RateLimitFilter(
+            RateLimiterService rateLimiterService,
+            AuditLogService auditLogService,
+            ObjectMapper objectMapper
+    ) {
         this.rateLimiterService = rateLimiterService;
         this.auditLogService = auditLogService;
         this.objectMapper = objectMapper;
@@ -47,7 +52,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             }
         } else if ("/client/transfers".equalsIgnoreCase(path) && "POST".equalsIgnoreCase(request.getMethod())) {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            String identity = (auth != null && auth.isAuthenticated()) ? auth.getName() : getClientIp(request);
+            String identity = (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken))
+                    ? auth.getName()
+                    : getClientIp(request);
             if (!rateLimiterService.allowTransferRequest(identity)) {
                 auditLogService.logEvent(identity, AuditAction.RATE_LIMIT_EXCEEDED, "ENDPOINT", "/client/transfers", "Transfer rate limit exceeded", "REJECTED");
                 sendRateLimitErrorResponse(response, "Too many transfer requests. Please try again later.");
@@ -59,11 +66,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String getClientIp(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null || xfHeader.isEmpty()) {
-            return request.getRemoteAddr();
-        }
-        return xfHeader.split(",")[0];
+        return request.getRemoteAddr();
     }
 
     private void sendRateLimitErrorResponse(HttpServletResponse response, String message) throws IOException {

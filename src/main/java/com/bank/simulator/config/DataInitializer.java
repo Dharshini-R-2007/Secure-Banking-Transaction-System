@@ -31,7 +31,7 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.admin.initial.username:admin}")
     private String adminUsername;
 
-    @Value("${app.admin.initial.password:Admin@123}")
+    @Value("${app.admin.initial.password}")
     private String adminPassword;
 
     public DataInitializer(

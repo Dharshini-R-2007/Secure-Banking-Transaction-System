@@ -10,6 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -40,13 +42,26 @@ class RedisRateLimiterIntegrationTest {
     private RateLimiterService rateLimiterService;
 
     private boolean isRedisAvailable() {
-        try {
-            assertNotNull(stringRedisTemplate.getConnectionFactory());
-            stringRedisTemplate.getConnectionFactory().getConnection().ping();
+        RedisConnectionFactory connectionFactory = stringRedisTemplate.getConnectionFactory();
+        if (connectionFactory == null) {
+            return false;
+        }
+        try (RedisConnection connection = connectionFactory.getConnection()) {
+            connection.ping();
             return true;
         } catch (Exception ex) {
             return false;
         }
+    }
+
+    private void requireOrSkipRedis() {
+        if (isRedisAvailable()) {
+            return;
+        }
+        if ("true".equalsIgnoreCase(System.getenv("REQUIRE_REDIS"))) {
+            fail("Redis is required (REQUIRE_REDIS=true) but is not reachable");
+        }
+        Assumptions.assumeTrue(false, "Skipping live Redis test because Redis is not running");
     }
 
     @Test
@@ -77,7 +92,7 @@ class RedisRateLimiterIntegrationTest {
     @Test
     @DisplayName("Live Redis: verifies key creation, 60s TTL, 10-request limit, shared instances, and concurrency")
     void liveRedisDistributedRateLimitVerification() throws Exception {
-        Assumptions.assumeTrue(isRedisAvailable(), "Skipping live Redis test because Redis is not running");
+        requireOrSkipRedis();
 
         String clientKey = "it-" + UUID.randomUUID();
         String redisKey = "login:" + clientKey;
@@ -154,7 +169,7 @@ class RedisRateLimiterIntegrationTest {
     @Test
     @DisplayName("Live Redis: verifies transfer key creation, 60s TTL, 20-request limit, independence from login, and concurrency")
     void liveRedisTransferDistributedRateLimitVerification() throws Exception {
-        Assumptions.assumeTrue(isRedisAvailable(), "Skipping live Redis test because Redis is not running");
+        requireOrSkipRedis();
 
         String clientKey = "it-tx-" + UUID.randomUUID();
         String transferRedisKey = "transfer:" + clientKey;

@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/bank_simulator_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:test-db-password}
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2000ms}
+      timeout: ${REDIS_TIMEOUT:2000ms}
+
+app:
+  jwt:
+    # Throwaway 256-bit base64 key for tests only
+    secret: dGhpcy1pcy1hLXRocm93YXdheS10ZXN0LWp3dC1zZWNyZXQta2V5LTI1NmJpdHM=
+    expiration-ms: 86400000
+
+  admin:
+    initial:
+      username: admin
+      password: ${ADMIN_INITIAL_PASSWORD:Admin@123}

@@ -1,32 +1,49 @@
 package com.bank.simulator.service;
 
 import com.bank.simulator.entity.AuditAction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.List;
+import java.util.Locale;
 
 @Service
 public class BruteForceProtectionService {
 
+    private static final Logger log = LoggerFactory.getLogger(BruteForceProtectionService.class);
+
     public static final int MAX_FAILED_ATTEMPTS = 5;
     public static final long LOCK_TIME_DURATION_MINUTES = 15;
+    private static final long LOCK_TIME_DURATION_SECONDS = LOCK_TIME_DURATION_MINUTES * 60;
 
-    private static class FailedAttemptInfo {
-        int attempts;
-        LocalDateTime lockTime;
+    private static final String FAILED_ATTEMPT_LUA = """
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 or redis.call('TTL', KEYS[1]) == -1 then
+                redis.call('EXPIRE', KEYS[1], ARGV[1])
+            end
+            if count >= tonumber(ARGV[2]) then
+                redis.call('SET', KEYS[2], '1', 'EX', ARGV[1])
+            end
+            return count
+            """;
 
-        FailedAttemptInfo(int attempts) {
-            this.attempts = attempts;
-            this.lockTime = null;
-        }
+    private static final DefaultRedisScript<Long> FAILED_ATTEMPT_SCRIPT;
+
+    static {
+        FAILED_ATTEMPT_SCRIPT = new DefaultRedisScript<>();
+        FAILED_ATTEMPT_SCRIPT.setScriptText(FAILED_ATTEMPT_LUA);
+        FAILED_ATTEMPT_SCRIPT.setResultType(Long.class);
     }
 
-    private final Map<String, FailedAttemptInfo> attemptsMap = new ConcurrentHashMap<>();
+    private final StringRedisTemplate redisTemplate;
     private final AuditLogService auditLogService;
 
-    public BruteForceProtectionService(AuditLogService auditLogService) {
+    public BruteForceProtectionService(StringRedisTemplate redisTemplate, AuditLogService auditLogService) {
+        this.redisTemplate = redisTemplate;
         this.auditLogService = auditLogService;
     }
 
@@ -34,62 +51,55 @@ public class BruteForceProtectionService {
         if (username == null || username.isBlank()) {
             return false;
         }
-
-        FailedAttemptInfo info = attemptsMap.get(username.toLowerCase());
-        if (info == null) {
-            return false;
+        String user = username.trim().toLowerCase(Locale.ROOT);
+        try {
+            return Boolean.TRUE.equals(redisTemplate.hasKey(buildKey(user, "lock")));
+        } catch (RuntimeException ex) {
+            log.error("Redis unavailable while checking lock status for user '{}'; failing closed", user, ex);
+            return true;
         }
-
-        if (info.lockTime != null) {
-            if (info.lockTime.plusMinutes(LOCK_TIME_DURATION_MINUTES).isAfter(LocalDateTime.now())) {
-                return true;
-            } else {
-                // Lock expired
-                attemptsMap.remove(username.toLowerCase());
-                return false;
-            }
-        }
-
-        return false;
     }
 
     public void registerFailedAttempt(String username) {
         if (username == null || username.isBlank()) {
             return;
         }
-
-        String key = username.toLowerCase();
-        attemptsMap.compute(key, (k, info) -> {
-            if (info == null) {
-                info = new FailedAttemptInfo(1);
-            } else {
-                info.attempts++;
-            }
-
-            if (info.attempts >= MAX_FAILED_ATTEMPTS) {
-                info.lockTime = LocalDateTime.now();
+        String user = username.trim().toLowerCase(Locale.ROOT);
+        try {
+            Long count = redisTemplate.execute(
+                    FAILED_ATTEMPT_SCRIPT,
+                    List.of(buildKey(user, "attempts"), buildKey(user, "lock")),
+                    String.valueOf(LOCK_TIME_DURATION_SECONDS),
+                    String.valueOf(MAX_FAILED_ATTEMPTS)
+            );
+            if (count != null && count >= MAX_FAILED_ATTEMPTS) {
                 auditLogService.logEvent(
                         username,
                         AuditAction.BRUTE_FORCE_LOCKED,
                         "USER",
                         username,
-                        "User locked out due to " + info.attempts + " consecutive failed login attempts",
+                        "User locked out due to " + count + " consecutive failed login attempts",
                         "BLOCKED"
                 );
             }
-            return info;
-        });
-    }
-
-    public void resetFailedAttempts(String username) {
-        if (username != null) {
-            attemptsMap.remove(username.toLowerCase());
+        } catch (RuntimeException ex) {
+            log.error("Failed to register failed login attempt for user '{}'", user, ex);
         }
     }
 
-    public int getFailedAttempts(String username) {
-        if (username == null) return 0;
-        FailedAttemptInfo info = attemptsMap.get(username.toLowerCase());
-        return info != null ? info.attempts : 0;
+    public void resetFailedAttempts(String username) {
+        if (username == null || username.isBlank()) {
+            return;
+        }
+        String user = username.trim().toLowerCase(Locale.ROOT);
+        try {
+            redisTemplate.delete(List.of(buildKey(user, "attempts"), buildKey(user, "lock")));
+        } catch (DataAccessException ex) {
+            log.warn("Unable to clear brute-force keys for user '{}'", user, ex);
+        }
+    }
+
+    private String buildKey(String normalizedUser, String suffix) {
+        return "bruteforce:{" + normalizedUser + "}:" + suffix;
     }
 }

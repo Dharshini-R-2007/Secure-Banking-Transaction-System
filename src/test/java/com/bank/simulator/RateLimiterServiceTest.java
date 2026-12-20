@@ -12,6 +12,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -118,10 +120,20 @@ class RateLimiterServiceTest {
                     String ttlArg = invocation.getArgument(2).toString();
                     return backingStore.incrWithWindowExpiry(keys.get(0), Long.parseLong(ttlArg));
                 });
-        when(template.keys(anyString())).thenAnswer(invocation -> {
-            String pattern = invocation.getArgument(0);
+        when(template.scan(any(ScanOptions.class))).thenAnswer(invocation -> {
+            ScanOptions options = invocation.getArgument(0);
+            String pattern = options.getPattern();
             String prefix = pattern.endsWith("*") ? pattern.substring(0, pattern.length() - 1) : pattern;
-            return backingStore.keys(prefix);
+            java.util.Iterator<String> iterator = backingStore.keys(prefix).iterator();
+            return new Cursor<String>() {
+                @Override public long getCursorId() { return 0; }
+                @Override public Cursor.CursorId getId() { return Cursor.CursorId.initial(); }
+                @Override public boolean isClosed() { return false; }
+                @Override public long getPosition() { return 0; }
+                @Override public void close() {}
+                @Override public boolean hasNext() { return iterator.hasNext(); }
+                @Override public String next() { return iterator.next(); }
+            };
         });
         when(template.delete(any(java.util.Collection.class))).thenAnswer(invocation -> {
             java.util.Collection<String> keys = invocation.getArgument(0);
