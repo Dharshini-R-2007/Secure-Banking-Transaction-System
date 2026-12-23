@@ -50,7 +50,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 sendRateLimitErrorResponse(response, "Too many login attempts. Please try again later.");
                 return;
             }
-        } else if ("/client/transfers".equalsIgnoreCase(path) && "POST".equalsIgnoreCase(request.getMethod())) {
+        } else if (("/client/transfers".equalsIgnoreCase(path) || "/client/qr/pay".equalsIgnoreCase(path))
+                && "POST".equalsIgnoreCase(request.getMethod())) {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             String identity = (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken))
                     ? auth.getName()

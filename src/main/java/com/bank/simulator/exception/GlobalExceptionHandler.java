@@ -171,6 +171,28 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.LOCKED).body(error);
     }
 
+    @ExceptionHandler(InvalidQrCodeException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidQrCode(InvalidQrCodeException ex) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("BAD_REQUEST")
+                .message(ex.getMessage())
+                .build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+    }
+
+    @ExceptionHandler(PaymentQrNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handlePaymentQrNotFound(PaymentQrNotFoundException ex) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.NOT_FOUND.value())
+                .error("NOT_FOUND")
+                .message(ex.getMessage())
+                .build();
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
+
     @ExceptionHandler(TransientTransactionException.class)
     public ResponseEntity<ErrorResponse> handleTransientTransaction(TransientTransactionException ex) {
         ErrorResponse error = ErrorResponse.builder()

@@ -8,6 +8,7 @@ import com.bank.simulator.entity.UserStatus;
 import com.bank.simulator.repository.BankAccountRepository;
 import com.bank.simulator.repository.UserRepository;
 import com.bank.simulator.service.AccountNumberGeneratorService;
+import com.bank.simulator.service.PaymentQrCodeService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +28,7 @@ public class DataInitializer implements CommandLineRunner {
     private final BankAccountRepository bankAccountRepository;
     private final PasswordEncoder passwordEncoder;
     private final AccountNumberGeneratorService accountNumberGeneratorService;
+    private final PaymentQrCodeService paymentQrCodeService;
 
     @Value("${app.admin.initial.username:admin}")
     private String adminUsername;
@@ -38,12 +40,14 @@ public class DataInitializer implements CommandLineRunner {
             UserRepository userRepository,
             BankAccountRepository bankAccountRepository,
             PasswordEncoder passwordEncoder,
-            AccountNumberGeneratorService accountNumberGeneratorService
+            AccountNumberGeneratorService accountNumberGeneratorService,
+            PaymentQrCodeService paymentQrCodeService
     ) {
         this.userRepository = userRepository;
         this.bankAccountRepository = bankAccountRepository;
         this.passwordEncoder = passwordEncoder;
         this.accountNumberGeneratorService = accountNumberGeneratorService;
+        this.paymentQrCodeService = paymentQrCodeService;
     }
 
     @Override
@@ -92,7 +96,8 @@ public class DataInitializer implements CommandLineRunner {
                     .balance(BigDecimal.ZERO.setScale(2))
                     .status(AccountStatus.ACTIVE)
                     .build();
-            bankAccountRepository.save(account);
+            BankAccount savedAccount = bankAccountRepository.save(account);
+            paymentQrCodeService.createPermanentQrCode(savedAccount);
 
             log.info("[DEMO/DEV INIT] Demo CLIENT created: username='{}', status={}, accountNumber='{}'", username, status, accountNumber);
         }

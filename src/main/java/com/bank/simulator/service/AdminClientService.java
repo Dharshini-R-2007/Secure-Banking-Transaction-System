@@ -27,6 +27,7 @@ public class AdminClientService {
     private final BankAccountRepository bankAccountRepository;
     private final PasswordEncoder passwordEncoder;
     private final AccountNumberGeneratorService accountNumberGeneratorService;
+    private final PaymentQrCodeService paymentQrCodeService;
     private final AuditLogService auditLogService;
 
     public AdminClientService(
@@ -34,12 +35,14 @@ public class AdminClientService {
             BankAccountRepository bankAccountRepository,
             PasswordEncoder passwordEncoder,
             AccountNumberGeneratorService accountNumberGeneratorService,
+            PaymentQrCodeService paymentQrCodeService,
             AuditLogService auditLogService
     ) {
         this.userRepository = userRepository;
         this.bankAccountRepository = bankAccountRepository;
         this.passwordEncoder = passwordEncoder;
         this.accountNumberGeneratorService = accountNumberGeneratorService;
+        this.paymentQrCodeService = paymentQrCodeService;
         this.auditLogService = auditLogService;
     }
 
@@ -68,6 +71,7 @@ public class AdminClientService {
                 .build();
 
         BankAccount savedAccount = bankAccountRepository.save(bankAccount);
+        paymentQrCodeService.createPermanentQrCode(savedAccount);
 
         auditLogService.logEvent("ADMIN", AuditAction.CLIENT_CREATED, "USER", savedUser.getUsername(), "Client created with account number " + accountNumber, "SUCCESS");
         auditLogService.logEvent("ADMIN", AuditAction.ACCOUNT_CREATED, "BANK_ACCOUNT", accountNumber, "Bank account created with initial balance 0.00", "SUCCESS");
