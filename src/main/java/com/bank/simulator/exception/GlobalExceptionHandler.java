@@ -127,6 +127,50 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
+    @ExceptionHandler(PaymentPinNotConfiguredException.class)
+    public ResponseEntity<ErrorResponse> handlePaymentPinNotConfigured(PaymentPinNotConfiguredException ex) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("BAD_REQUEST")
+                .message(ex.getMessage())
+                .build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+    }
+
+    @ExceptionHandler(PaymentPinAlreadyConfiguredException.class)
+    public ResponseEntity<ErrorResponse> handlePaymentPinAlreadyConfigured(PaymentPinAlreadyConfiguredException ex) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.CONFLICT.value())
+                .error("CONFLICT")
+                .message(ex.getMessage())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    @ExceptionHandler(InvalidPaymentPinException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidPaymentPin(InvalidPaymentPinException ex) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.UNAUTHORIZED.value())
+                .error("UNAUTHORIZED")
+                .message(ex.getMessage())
+                .build();
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+    }
+
+    @ExceptionHandler(PaymentPinLockedException.class)
+    public ResponseEntity<ErrorResponse> handlePaymentPinLocked(PaymentPinLockedException ex) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.LOCKED.value())
+                .error("LOCKED")
+                .message(ex.getMessage())
+                .build();
+        return ResponseEntity.status(HttpStatus.LOCKED).body(error);
+    }
+
     @ExceptionHandler(TransientTransactionException.class)
     public ResponseEntity<ErrorResponse> handleTransientTransaction(TransientTransactionException ex) {
         ErrorResponse error = ErrorResponse.builder()

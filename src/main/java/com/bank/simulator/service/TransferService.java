@@ -46,23 +46,32 @@ public class TransferService {
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
     private final TransferTransactionExecutor transferTransactionExecutor;
+    private final PaymentPinService paymentPinService;
 
     public TransferService(
             UserRepository userRepository,
             IdempotencyService idempotencyService,
             AuditLogService auditLogService,
             ObjectMapper objectMapper,
-            TransferTransactionExecutor transferTransactionExecutor
+            TransferTransactionExecutor transferTransactionExecutor,
+            PaymentPinService paymentPinService
     ) {
         this.userRepository = userRepository;
         this.idempotencyService = idempotencyService;
         this.auditLogService = auditLogService;
         this.objectMapper = objectMapper;
         this.transferTransactionExecutor = transferTransactionExecutor;
+        this.paymentPinService = paymentPinService;
     }
 
     public TransactionResponse processTransfer(String senderUsername, TransferRequest request, String idempotencyKeyHeader) {
-        // 1. Check Idempotency Key
+        User senderUser = userRepository.findByUsername(senderUsername)
+                .orElseThrow(() -> new ClientNotFoundException("Sender client profile not found for username: " + senderUsername));
+
+        // 1. Verify Payment PIN before idempotency reservation or balance changes
+        paymentPinService.verifyPinForTransfer(senderUser, request.getPaymentPin());
+
+        // 2. Check Idempotency Key
         if (idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank()) {
             Optional<IdempotencyKey> existing = idempotencyService.findByKey(idempotencyKeyHeader);
             if (existing.isPresent()) {
@@ -78,9 +87,6 @@ public class TransferService {
                 }
             }
         }
-
-        User senderUser = userRepository.findByUsername(senderUsername)
-                .orElseThrow(() -> new ClientNotFoundException("Sender client profile not found for username: " + senderUsername));
 
         // Reserve idempotency key if present
         if (idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank()) {
